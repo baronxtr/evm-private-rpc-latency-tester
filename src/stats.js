@@ -7,6 +7,7 @@
  * page also works from file://, where ES module imports are blocked.
  * In Node it is CommonJS, so tests can require() it directly.
  */
+(function () {
 
 function mean(values) {
   if (!values.length) return null;
@@ -206,3 +207,4 @@ if (typeof module !== "undefined" && module.exports) {
 if (typeof window !== "undefined") {
   window.RPCStats = RPCStats;
 }
+})();
