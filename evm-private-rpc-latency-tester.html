@@ -1,0 +1,973 @@
+<!DOCTYPE html>
+<!-- EVM Private RPC Latency Tester, single-file build. Download this file and open it in a browser. Source: index.html + src/ in the repository. -->
+
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>EVM Private RPC Latency Tester</title>
+<meta name="description" content="Safe, private, browser-only EVM RPC latency tester. Your API keys never leave your browser except to the endpoint itself. Median, p95, jitter, and success rate per endpoint.">
+<style>
+:root {
+  --bg: #0d1117;
+  --card: #161b22;
+  --border: #2a313c;
+  --text: #e6edf3;
+  --muted: #8b949e;
+  --accent: #2fbf71;
+  --accent-dark: #1d7a49;
+  --danger: #f47067;
+  --warn: #e3b341;
+  --chip: #1c2330;
+}
+
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  font: 15px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+}
+
+.page { max-width: 880px; margin: 0 auto; padding: 32px 16px 48px; }
+
+header h1 { margin: 0 0 4px; font-size: 28px; letter-spacing: -0.02em; }
+.subtitle { margin: 0 0 24px; color: var(--muted); }
+
+.card {
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 18px;
+  margin-bottom: 16px;
+}
+.card h2 { margin: 0 0 14px; font-size: 16px; }
+
+.endpoint-row { display: flex; gap: 8px; align-items: center; margin-bottom: 8px; }
+.endpoint-row .index { color: var(--muted); width: 20px; text-align: right; font-variant-numeric: tabular-nums; }
+.endpoint-row input {
+  flex: 1; min-width: 0;
+  background: var(--bg); color: var(--text);
+  border: 1px solid var(--border); border-radius: 8px;
+  padding: 9px 11px; font: inherit; font-size: 14px;
+}
+.endpoint-row input:focus { outline: 2px solid var(--accent-dark); border-color: transparent; }
+.endpoint-error { color: var(--danger); font-size: 13px; margin: -2px 0 8px 28px; }
+
+.row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.actions { margin-top: 16px; }
+.hint { color: var(--muted); font-size: 13px; margin: 12px 0 0; }
+
+.btn {
+  font: inherit; font-size: 14px; cursor: pointer;
+  border-radius: 8px; padding: 8px 14px;
+  border: 1px solid var(--border); background: var(--chip); color: var(--text);
+}
+.btn:hover { border-color: var(--muted); }
+.btn:disabled { opacity: 0.55; cursor: default; }
+.btn-primary { background: var(--accent); border-color: var(--accent); color: #06130c; font-weight: 600; }
+.btn-primary:hover { background: #35d07e; border-color: #35d07e; }
+.btn-ghost { background: transparent; }
+.btn-small { padding: 6px 10px; font-size: 13px; }
+
+.settings { display: flex; gap: 14px; flex-wrap: wrap; }
+.settings label { display: flex; flex-direction: column; gap: 5px; font-size: 13px; color: var(--muted); }
+.settings select, .settings input {
+  background: var(--bg); color: var(--text);
+  border: 1px solid var(--border); border-radius: 8px;
+  padding: 8px 10px; font: inherit; font-size: 14px;
+}
+#address { width: 360px; max-width: 100%; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 13px; }
+
+.status { color: var(--muted); font-size: 14px; }
+.control-result { font-size: 14px; margin: 14px 0 0; }
+.control-result.ok { color: var(--accent); }
+.control-result.bad { color: var(--danger); }
+
+.verdict {
+  border: 1px solid var(--accent-dark); border-radius: 12px;
+  padding: 14px 18px; margin-bottom: 16px; background: rgba(47, 191, 113, 0.08);
+}
+.verdict.none { border-color: var(--border); background: var(--card); }
+.verdict strong { display: block; margin-bottom: 2px; }
+.verdict span { color: var(--muted); font-size: 14px; }
+
+.result-card {
+  background: var(--card); border: 1px solid var(--border);
+  border-radius: 12px; padding: 16px 18px; margin-bottom: 12px;
+}
+.result-head { display: flex; justify-content: space-between; gap: 12px; align-items: baseline; flex-wrap: wrap; }
+.result-host { font-weight: 600; word-break: break-all; }
+.result-host .rank { color: var(--muted); font-weight: 400; margin-right: 6px; }
+.result-mean { font-size: 20px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.result-mean small { display: block; font-size: 11px; font-weight: 400; color: var(--muted); text-align: right; }
+.result-mean.failed { color: var(--danger); font-size: 16px; }
+
+.stats { display: grid; grid-template-columns: repeat(6, 1fr); gap: 8px; margin: 14px 0 10px; }
+.stat { background: var(--chip); border-radius: 8px; padding: 8px 10px; }
+.stat .label { display: block; font-size: 11px; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); }
+.stat .value { font-variant-numeric: tabular-nums; font-weight: 600; }
+
+.meta { color: var(--muted); font-size: 13px; margin: 4px 0; }
+.meta .warn { color: var(--warn); }
+.error-text { color: var(--danger); font-size: 14px; margin: 8px 0 0; }
+
+.trials { display: flex; gap: 5px; flex-wrap: wrap; margin-top: 10px; }
+.trial {
+  background: var(--chip); border-radius: 6px; padding: 3px 8px;
+  font-size: 12.5px; font-variant-numeric: tabular-nums; color: var(--muted);
+}
+.trial.bad { color: var(--danger); }
+
+footer { color: var(--muted); font-size: 13px; margin-top: 24px; }
+
+@media (max-width: 640px) {
+  .stats { grid-template-columns: repeat(3, 1fr); }
+  #address { width: 100%; }
+}
+
+</style>
+</head>
+<body>
+<main class="page">
+  <header>
+    <h1>EVM Private RPC Latency Tester</h1>
+    <p class="subtitle">Compare private EVM RPC endpoints by real JSON-RPC round-trip time. Safe and browser-only: your keys never leave this page except to the endpoint itself.</p>
+  </header>
+
+  <section class="card" aria-labelledby="endpoints-heading">
+    <h2 id="endpoints-heading">Endpoints</h2>
+    <div id="endpoint-list"></div>
+    <div class="row">
+      <button type="button" id="add-endpoint" class="btn btn-ghost">+ Add endpoint</button>
+      <button type="button" id="clear-endpoints" class="btn btn-ghost">Clear all</button>
+    </div>
+    <p class="hint">One https URL per row (scheme may be omitted). URLs stay in this page and are only sent to the endpoint itself.</p>
+  </section>
+
+  <section class="card" aria-labelledby="settings-heading">
+    <h2 id="settings-heading">Test settings</h2>
+    <div class="settings">
+      <label>
+        Trials
+        <select id="trials">
+          <option value="3">3</option>
+          <option value="5" selected>5</option>
+          <option value="10">10</option>
+          <option value="20">20</option>
+        </select>
+      </label>
+      <label>
+        Method
+        <select id="method">
+          <option value="eth_gasPrice" selected>eth_gasPrice</option>
+          <option value="eth_getTransactionCount">eth_getTransactionCount (nonce)</option>
+          <option value="eth_chainId">eth_chainId</option>
+          <option value="eth_blockNumber">eth_blockNumber</option>
+        </select>
+      </label>
+      <label id="address-field" hidden>
+        Address for nonce
+        <input id="address" type="text" spellcheck="false" autocomplete="off"
+               placeholder="0x0000000000000000000000000000000000000000">
+      </label>
+      <label>
+        Warm-up
+        <select id="warmup">
+          <option value="0">0</option>
+          <option value="1" selected>1 (not counted)</option>
+        </select>
+      </label>
+      <label>
+        Timeout
+        <select id="timeout">
+          <option value="3000">3 s</option>
+          <option value="5000" selected>5 s</option>
+          <option value="10000">10 s</option>
+        </select>
+      </label>
+    </div>
+    <div class="row actions">
+      <button type="button" id="run" class="btn btn-primary">Run test</button>
+      <button type="button" id="control" class="btn btn-ghost">Control test: public endpoint</button>
+      <span id="status" class="status" role="status"></span>
+    </div>
+    <p id="control-result" class="control-result" hidden></p>
+  </section>
+
+  <section id="results" aria-live="polite"></section>
+
+  <footer>
+    <p>Results show host and masked path only. Read the median first, then p95, and require a 100% success rate.</p>
+  </footer>
+</main>
+<script>
+"use strict";
+/*
+ * Pure helpers for EVM Private RPC Latency Tester: statistics, URL handling,
+ * masking, and JSON-RPC response parsing. No DOM, no network.
+ *
+ * Loaded as a classic script in the browser (window.RPCStats) so the
+ * page also works from file://, where ES module imports are blocked.
+ * In Node it is CommonJS, so tests can require() it directly.
+ */
+
+function mean(values) {
+  if (!values.length) return null;
+  return values.reduce((sum, v) => sum + v, 0) / values.length;
+}
+
+function median(values) {
+  if (!values.length) return null;
+  const sorted = [...values].sort((a, b) => a - b);
+  const mid = Math.floor(sorted.length / 2);
+  return sorted.length % 2 === 1
+    ? sorted[mid]
+    : (sorted[mid - 1] + sorted[mid]) / 2;
+}
+
+/** Nearest-rank percentile, p in [0, 100]. */
+function percentile(values, p) {
+  if (!values.length) return null;
+  const sorted = [...values].sort((a, b) => a - b);
+  const rank = Math.ceil((p / 100) * sorted.length);
+  return sorted[Math.min(sorted.length - 1, Math.max(0, rank - 1))];
+}
+
+/** Mean absolute difference between consecutive samples, in order. */
+function jitter(values) {
+  if (values.length < 2) return 0;
+  let total = 0;
+  for (let i = 1; i < values.length; i++) {
+    total += Math.abs(values[i] - values[i - 1]);
+  }
+  return total / (values.length - 1);
+}
+
+function summarize(values) {
+  if (!values.length) return null;
+  return {
+    count: values.length,
+    mean: mean(values),
+    median: median(values),
+    min: Math.min(...values),
+    p95: percentile(values, 95),
+    max: Math.max(...values),
+    jitter: jitter(values),
+  };
+}
+
+/**
+ * Normalize a pasted endpoint URL.
+ * - Trims whitespace and surrounding quotes/backticks.
+ * - Adds https:// when the scheme is omitted.
+ * - Rejects http:// (API keys would travel unencrypted) and anything
+ *   that is not a valid https URL with a host.
+ * Returns { ok: true, url } or { ok: false, error }.
+ */
+function normalizeUrl(input) {
+  if (typeof input !== "string") return { ok: false, error: "URL is empty." };
+  let text = input.trim().replace(/^["'`]+|["'`]+$/g, "").trim();
+  if (!text) return { ok: false, error: "URL is empty." };
+  if (/^http:\/\//i.test(text)) {
+    return {
+      ok: false,
+      error: "http:// is not accepted: the API key in the URL would be sent unencrypted. Use the https:// endpoint.",
+    };
+  }
+  if (!/^[a-z][a-z0-9+.-]*:\/\//i.test(text)) text = "https://" + text;
+  let parsed;
+  try {
+    parsed = new URL(text);
+  } catch {
+    return { ok: false, error: "Not a valid URL." };
+  }
+  if (parsed.protocol !== "https:") {
+    return { ok: false, error: "Only https:// endpoints are accepted." };
+  }
+  if (!parsed.hostname || !parsed.hostname.includes(".")) {
+    return { ok: false, error: "URL has no valid host." };
+  }
+  if (parsed.username || parsed.password) {
+    return {
+      ok: false,
+      error: "URLs with an embedded username/password are not accepted. Use the provider endpoint URL with its API key in the path or query.",
+    };
+  }
+  parsed.hash = "";
+  return { ok: true, url: parsed.toString() };
+}
+
+/**
+ * Display-safe form of an endpoint URL: host plus a masked path, so an
+ * API key in the path or query never appears on screen or in a summary.
+ * A leading version segment (e.g. /v2/) is kept; everything after it is
+ * replaced by a single mask.
+ */
+function maskUrl(input) {
+  let parsed;
+  try {
+    parsed = new URL(input);
+  } catch {
+    return "(invalid URL)";
+  }
+  const segments = parsed.pathname.split("/").filter(Boolean);
+  let path = "";
+  if (segments.length === 1 && /^v\d+$/i.test(segments[0])) {
+    path = "/" + segments[0];
+  } else if (segments.length >= 2 && /^v\d+$/i.test(segments[0])) {
+    path = "/" + segments[0] + "/••••";
+  } else if (segments.length >= 1) {
+    path = "/••••";
+  }
+  return parsed.host + path;
+}
+
+/**
+ * Remove anything that could identify the endpoint secret from a piece
+ * of provider-supplied text (for example an error message that echoes
+ * the request URL back), so it is safe to display and to copy into a
+ * summary or screenshot. Also caps the length.
+ */
+function scrubSecrets(text, endpointUrl) {
+  let out = String(text == null ? "" : text);
+  try {
+    const parsed = new URL(endpointUrl);
+    const secrets = [endpointUrl, parsed.pathname, parsed.search];
+    for (const segment of parsed.pathname.split("/")) {
+      if (segment.length >= 8 && !/^v\d+$/i.test(segment)) secrets.push(segment);
+    }
+    for (const value of parsed.searchParams.values()) {
+      if (value.length >= 4) secrets.push(value);
+    }
+    for (const secret of secrets) {
+      if (secret && secret.length >= 4) out = out.split(secret).join("••••");
+    }
+  } catch {
+    // No valid endpoint URL: fall through to the length cap only.
+  }
+  return out.length > 240 ? out.slice(0, 240) + "…" : out;
+}
+
+function buildRequest(method, params, id) {
+  return { jsonrpc: "2.0", id: id == null ? 1 : id, method, params: params || [] };
+}
+
+/**
+ * Parse a JSON-RPC response body.
+ * Returns { ok: true, result } or { ok: false, error } with a
+ * human-readable error string.
+ */
+function parseJsonRpcResponse(text) {
+  let data;
+  try {
+    data = JSON.parse(text);
+  } catch {
+    return { ok: false, error: "Response was not valid JSON." };
+  }
+  if (data && typeof data === "object" && data.error) {
+    const code = data.error.code != null ? " (" + data.error.code + ")" : "";
+    const message = data.error.message || "unknown error";
+    return { ok: false, error: "JSON-RPC error" + code + ": " + message };
+  }
+  if (data && typeof data === "object" && "result" in data) {
+    return { ok: true, result: data.result };
+  }
+  return { ok: false, error: "Response had no JSON-RPC result." };
+}
+
+/** Hex quantity (e.g. "0x3b9aca00") to a decimal string, or null. */
+function hexToDecimalString(hex) {
+  if (typeof hex !== "string" || !/^0x[0-9a-fA-F]+$/.test(hex)) return null;
+  return BigInt(hex).toString(10);
+}
+
+/** Hex wei value to a gwei string with up to 4 decimals, or null. */
+function weiHexToGwei(hex) {
+  if (typeof hex !== "string" || !/^0x[0-9a-fA-F]+$/.test(hex)) return null;
+  const gwei = Number(BigInt(hex)) / 1e9;
+  return gwei.toFixed(4).replace(/\.?0+$/, "");
+}
+
+const RPCStats = {
+  mean,
+  median,
+  percentile,
+  jitter,
+  summarize,
+  normalizeUrl,
+  maskUrl,
+  scrubSecrets,
+  buildRequest,
+  parseJsonRpcResponse,
+  hexToDecimalString,
+  weiHexToGwei,
+};
+
+if (typeof module !== "undefined" && module.exports) {
+  module.exports = RPCStats;
+}
+if (typeof window !== "undefined") {
+  window.RPCStats = RPCStats;
+}
+
+</script>
+<script>
+"use strict";
+/*
+ * EVM Private RPC Latency Tester — browser logic.
+ *
+ * Each endpoint is probed once to pick a request path, then measured
+ * with sequential trials (endpoints run in parallel). Paths, in order:
+ *   1. standard     Content-Type: application/json (triggers CORS preflight)
+ *   2. no-preflight Content-Type: text/plain (simple request, response
+ *                   is still read and verified as JSON-RPC)
+ *   3. timing-only  mode: "no-cors" (response is opaque and unreadable;
+ *                   only the round-trip time is measured, with a warning)
+ * A readable HTTP or JSON-RPC error proves the endpoint is reachable, so
+ * the path is not downgraded for those; only a rejected fetch (CORS or
+ * network failure) moves to the next path.
+ *
+ * Endpoint URLs are never stored and are only sent to the endpoint
+ * itself. Results show host and masked path only.
+ */
+
+const { summarize, normalizeUrl, maskUrl, scrubSecrets, buildRequest, parseJsonRpcResponse,
+        hexToDecimalString, weiHexToGwei } = window.RPCStats;
+
+const PUBLIC_CONTROL_URL = "https://ethereum-rpc.publicnode.com";
+const TRIAL_GAP_MS = 150;
+
+const MODES = [
+  { id: "standard", label: "standard" },
+  { id: "no-preflight", label: "no-preflight" },
+  { id: "timing-only", label: "timing-only" },
+];
+
+const $ = (id) => document.getElementById(id);
+const endpointList = $("endpoint-list");
+const statusEl = $("status");
+const resultsEl = $("results");
+const controlResultEl = $("control-result");
+
+let running = false;
+
+/* ---------- endpoint rows ---------- */
+
+function addEndpointRow(value) {
+  const row = document.createElement("div");
+  row.className = "endpoint-row";
+
+  const index = document.createElement("span");
+  index.className = "index";
+
+  const input = document.createElement("input");
+  input.type = "password";
+  input.placeholder = "https://rpc.example.com/v2/YOUR_API_KEY";
+  input.autocomplete = "new-password";
+  input.spellcheck = false;
+  input.setAttribute("aria-label", "RPC endpoint URL");
+  input.setAttribute("data-1p-ignore", "");
+  input.setAttribute("data-lpignore", "true");
+  if (value) input.value = value;
+
+  const toggle = document.createElement("button");
+  toggle.type = "button";
+  toggle.className = "btn btn-ghost btn-small";
+  toggle.textContent = "Show";
+  toggle.addEventListener("click", () => {
+    const show = input.type === "password";
+    input.type = show ? "text" : "password";
+    toggle.textContent = show ? "Hide" : "Show";
+  });
+
+  const remove = document.createElement("button");
+  remove.type = "button";
+  remove.className = "btn btn-ghost btn-small";
+  remove.textContent = "×";
+  remove.title = "Remove endpoint";
+  remove.addEventListener("click", () => {
+    row.remove();
+    renumberRows();
+    if (!endpointList.children.length) addEndpointRow();
+  });
+
+  row.append(index, input, toggle, remove);
+  endpointList.appendChild(row);
+  renumberRows();
+  return input;
+}
+
+function renumberRows() {
+  [...endpointList.querySelectorAll(".endpoint-row .index")]
+    .forEach((el, i) => { el.textContent = String(i + 1); });
+}
+
+function readEndpoints() {
+  const endpoints = [];
+  const errors = [];
+  endpointList.querySelectorAll(".endpoint-error").forEach((el) => el.remove());
+  [...endpointList.querySelectorAll(".endpoint-row")].forEach((row, i) => {
+    const raw = row.querySelector("input").value;
+    if (!raw.trim()) return;
+    const normalized = normalizeUrl(raw);
+    if (!normalized.ok) {
+      const err = document.createElement("p");
+      err.className = "endpoint-error";
+      err.textContent = normalized.error;
+      row.after(err);
+      errors.push(i);
+      return;
+    }
+    endpoints.push({ url: normalized.url, masked: maskUrl(normalized.url) });
+  });
+  return { endpoints, errors };
+}
+
+/* ---------- one JSON-RPC call ---------- */
+
+function paramsFor(method) {
+  if (method === "eth_getTransactionCount") {
+    const address = $("address").value.trim() ||
+      "0x0000000000000000000000000000000000000000";
+    return [address, "latest"];
+  }
+  return [];
+}
+
+/** Read at most 64 KB of a response body; a hostile or broken
+ * endpoint cannot exhaust page memory with an endless body. */
+async function readBodyCapped(response) {
+  const LIMIT = 65536;
+  if (!response.body || !response.body.getReader) {
+    return (await response.text()).slice(0, LIMIT);
+  }
+  const reader = response.body.getReader();
+  const decoder = new TextDecoder();
+  let text = "";
+  let total = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    total += value.byteLength;
+    if (total > LIMIT) {
+      await reader.cancel();
+      text += decoder.decode(value.subarray(0, value.byteLength - (total - LIMIT)));
+      break;
+    }
+    text += decoder.decode(value, { stream: true });
+  }
+  return text;
+}
+
+/**
+ * One call in the given mode. Resolves to
+ * { ms, ok, result?, error?, reachable } where `reachable` means a
+ * readable response came back (so CORS/network is not the problem).
+ * Never rejects.
+ */
+async function callRpc(url, mode, method, timeoutMs) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  const body = JSON.stringify(buildRequest(method, paramsFor(method), 1));
+  const options = {
+    method: "POST",
+    body,
+    signal: controller.signal,
+    credentials: "omit",
+    referrerPolicy: "no-referrer",
+    cache: "no-store",
+  };
+  if (mode === "standard") {
+    options.headers = { "Content-Type": "application/json" };
+  } else {
+    options.headers = { "Content-Type": "text/plain;charset=UTF-8" };
+  }
+  if (mode === "timing-only") options.mode = "no-cors";
+
+  const start = performance.now();
+  try {
+    const response = await fetch(url, options);
+    const ms = performance.now() - start;
+    if (mode === "timing-only") {
+      // Opaque response: the request completed, nothing can be read.
+      return { ms, ok: true, reachable: true, opaque: true };
+    }
+    const text = await readBodyCapped(response);
+    if (!response.ok) {
+      const parsed = parseJsonRpcResponse(text);
+      return {
+        ms, ok: false, reachable: true,
+        error: scrubSecrets(
+          "HTTP " + response.status + (parsed.ok ? "" : " — " + parsed.error),
+          url
+        ),
+      };
+    }
+    const parsed = parseJsonRpcResponse(text);
+    if (!parsed.ok) {
+      return { ms, ok: false, reachable: true, error: scrubSecrets(parsed.error, url) };
+    }
+    return { ms, ok: true, reachable: true, result: parsed.result };
+  } catch (err) {
+    const ms = performance.now() - start;
+    if (err && err.name === "AbortError") {
+      return { ms, ok: false, reachable: false, timeout: true,
+               error: "Timed out after " + (timeoutMs / 1000) + " s." };
+    }
+    return { ms, ok: false, reachable: false,
+             error: "Request did not complete (blocked or unreachable)." };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/* ---------- per-endpoint test ---------- */
+
+async function testEndpoint(endpoint, settings) {
+  const { method, trials, warmup, timeoutMs } = settings;
+  const outcome = {
+    masked: endpoint.masked,
+    mode: null,
+    samples: [],
+    attempts: [],
+    lastResult: undefined,
+    chainId: null,
+    error: null,
+  };
+
+  // Probe: pick the first path that gets a readable response, or fall
+  // back to timing-only. A timeout ends the test for this endpoint.
+  let mode = null;
+  for (const candidate of MODES) {
+    const probe = await callRpc(endpoint.url, candidate.id, method, timeoutMs);
+    if (probe.timeout) {
+      outcome.error = probe.error;
+      return outcome;
+    }
+    if (probe.reachable) {
+      mode = candidate.id;
+      if (!probe.ok) outcome.error = probe.error;
+      if (probe.ok && probe.result !== undefined) outcome.lastResult = probe.result;
+      break;
+    }
+  }
+  if (!mode) {
+    outcome.error =
+      "Endpoint could not be reached from this browser at all, not even " +
+      "in timing-only mode. Check the URL and host, then compare with " +
+      "the public control test below.";
+    return outcome;
+  }
+  outcome.mode = mode;
+
+  for (let i = 0; i < warmup; i++) {
+    await callRpc(endpoint.url, mode, method, timeoutMs);
+  }
+
+  for (let i = 0; i < trials; i++) {
+    if (i > 0) await new Promise((r) => setTimeout(r, TRIAL_GAP_MS));
+    const attempt = await callRpc(endpoint.url, mode, method, timeoutMs);
+    outcome.attempts.push(attempt);
+    if (attempt.ok) {
+      outcome.samples.push(attempt.ms);
+      if (attempt.result !== undefined) outcome.lastResult = attempt.result;
+    } else if (!outcome.error) {
+      outcome.error = attempt.error;
+    }
+  }
+
+  // Chain ID for context, one untimed call, only when readable.
+  if (mode !== "timing-only" && method !== "eth_chainId" && outcome.samples.length) {
+    const chain = await callRpc(endpoint.url, mode, "eth_chainId", timeoutMs);
+    if (chain.ok) outcome.chainId = hexToDecimalString(chain.result);
+  } else if (method === "eth_chainId" && outcome.lastResult !== undefined) {
+    outcome.chainId = hexToDecimalString(outcome.lastResult);
+  }
+
+  outcome.stats = summarize(outcome.samples);
+  return outcome;
+}
+
+/* ---------- rendering ---------- */
+
+function fmt(ms) {
+  return ms == null ? "–" : Math.round(ms) + " ms";
+}
+
+function lastValueText(method, result) {
+  if (result === undefined) return null;
+  if (method === "eth_gasPrice") {
+    const gwei = weiHexToGwei(result);
+    return gwei == null ? null : "Last gas price: " + gwei + " gwei";
+  }
+  if (method === "eth_getTransactionCount") {
+    const nonce = hexToDecimalString(result);
+    return nonce == null ? null : "Last nonce: " + nonce;
+  }
+  if (method === "eth_blockNumber") {
+    const block = hexToDecimalString(result);
+    return block == null ? null : "Last block: " + block;
+  }
+  return null;
+}
+
+function renderResults(outcomes, settings) {
+  resultsEl.innerHTML = "";
+  const ranked = [...outcomes].sort((a, b) => {
+    if (a.stats && b.stats) return a.stats.mean - b.stats.mean;
+    if (a.stats) return -1;
+    if (b.stats) return 1;
+    return 0;
+  });
+  const okCount = ranked.filter((o) => o.stats).length;
+
+  const verdict = document.createElement("div");
+  verdict.className = "verdict" + (okCount ? "" : " none");
+  if (okCount) {
+    const best = ranked[0];
+    verdict.innerHTML =
+      "<strong>Fastest: " + escapeHtml(best.masked) + "</strong>" +
+      "<span>Median " + fmt(best.stats.median) + " · p95 " + fmt(best.stats.p95) +
+      " · " + okCount + " of " + ranked.length + " endpoints answered. " +
+      "Method: " + settings.method + ".</span>";
+  } else {
+    verdict.innerHTML =
+      "<strong>No endpoint answered.</strong>" +
+      "<span>Each card below states what was observed. The public control " +
+      "test separates a page/browser path problem from a provider problem.</span>";
+  }
+  resultsEl.appendChild(verdict);
+
+  ranked.forEach((outcome, i) => {
+    const card = document.createElement("article");
+    card.className = "result-card";
+
+    const head = document.createElement("div");
+    head.className = "result-head";
+    const title = document.createElement("div");
+    title.innerHTML =
+      '<div class="result-host"><span class="rank">#' + (i + 1) + "</span>" +
+      escapeHtml(outcome.masked) + "</div>";
+    const meanEl = document.createElement("div");
+    if (outcome.stats) {
+      meanEl.className = "result-mean";
+      meanEl.innerHTML = fmt(outcome.stats.mean) + "<small>average</small>";
+    } else {
+      meanEl.className = "result-mean failed";
+      meanEl.textContent = "failed";
+    }
+    head.append(title, meanEl);
+    card.appendChild(head);
+
+    if (outcome.stats) {
+      const s = outcome.stats;
+      const success = outcome.attempts.length
+        ? outcome.samples.length + " / " + outcome.attempts.length
+        : "–";
+      const stats = document.createElement("div");
+      stats.className = "stats";
+      stats.innerHTML = [
+        ["Median", fmt(s.median)],
+        ["Min", fmt(s.min)],
+        ["p95", fmt(s.p95)],
+        ["Max", fmt(s.max)],
+        ["Jitter", fmt(s.jitter)],
+        ["Success", success],
+      ].map(([label, value]) =>
+        '<div class="stat"><span class="label">' + label +
+        '</span><span class="value">' + value + "</span></div>").join("");
+      card.appendChild(stats);
+    }
+
+    const meta = [];
+    if (outcome.mode) meta.push("Path: " + outcome.mode);
+    if (outcome.chainId) meta.push("Chain ID: " + outcome.chainId);
+    const last = lastValueText(settings.method, outcome.lastResult);
+    if (last) meta.push(last);
+    if (meta.length) {
+      const metaEl = document.createElement("p");
+      metaEl.className = "meta";
+      metaEl.textContent = meta.join(" · ");
+      card.appendChild(metaEl);
+    }
+    if (outcome.mode === "timing-only") {
+      const warn = document.createElement("p");
+      warn.className = "meta";
+      warn.innerHTML = '<span class="warn">Timing-only:</span> the response ' +
+        "could not be read, so these numbers prove round-trip time only, " +
+        "not that the provider accepted the request.";
+      card.appendChild(warn);
+    }
+    if (outcome.error && !outcome.stats) {
+      const err = document.createElement("p");
+      err.className = "error-text";
+      err.textContent = outcome.error;
+      card.appendChild(err);
+    } else if (outcome.error) {
+      const err = document.createElement("p");
+      err.className = "meta";
+      err.textContent = "Some trials failed: " + outcome.error;
+      card.appendChild(err);
+    }
+
+    if (outcome.attempts.length) {
+      const trialsEl = document.createElement("div");
+      trialsEl.className = "trials";
+      outcome.attempts.forEach((attempt, n) => {
+        const chip = document.createElement("span");
+        chip.className = "trial" + (attempt.ok ? "" : " bad");
+        chip.textContent = (n + 1) + ": " + (attempt.ok ? fmt(attempt.ms) : "✗");
+        if (!attempt.ok && attempt.error) chip.title = attempt.error;
+        trialsEl.appendChild(chip);
+      });
+      card.appendChild(trialsEl);
+    }
+
+    resultsEl.appendChild(card);
+  });
+
+  const copy = document.createElement("button");
+  copy.type = "button";
+  copy.className = "btn btn-ghost";
+  copy.textContent = "Copy summary";
+  copy.addEventListener("click", async () => {
+    const text = summaryText(ranked, settings);
+    try {
+      await navigator.clipboard.writeText(text);
+      copy.textContent = "Copied";
+    } catch {
+      const area = document.createElement("textarea");
+      area.value = text;
+      document.body.appendChild(area);
+      area.select();
+      document.execCommand("copy");
+      area.remove();
+      copy.textContent = "Copied";
+    }
+    setTimeout(() => { copy.textContent = "Copy summary"; }, 2000);
+  });
+  resultsEl.appendChild(copy);
+}
+
+function summaryText(ranked, settings) {
+  const lines = [
+    "EVM Private RPC Latency Tester — " + settings.method + ", " + settings.trials +
+      " trials, " + new Date().toLocaleString("en-US"),
+  ];
+  ranked.forEach((o, i) => {
+    if (o.stats) {
+      lines.push(
+        "#" + (i + 1) + " " + o.masked +
+        " — avg " + fmt(o.stats.mean) +
+        ", median " + fmt(o.stats.median) +
+        ", p95 " + fmt(o.stats.p95) +
+        ", jitter " + fmt(o.stats.jitter) +
+        ", success " + o.samples.length + "/" + o.attempts.length +
+        " (" + o.mode + ")"
+      );
+    } else {
+      lines.push("#" + (i + 1) + " " + o.masked + " — failed: " + (o.error || "no response"));
+    }
+  });
+  return lines.join("\n");
+}
+
+function escapeHtml(text) {
+  return String(text).replace(/[&<>"']/g, (c) => ({
+    "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;",
+  }[c]));
+}
+
+/* ---------- control test ---------- */
+
+async function runControlTest() {
+  controlResultEl.hidden = false;
+  controlResultEl.className = "control-result";
+  controlResultEl.textContent = "Control test: contacting the public endpoint…";
+  const attempt = await callRpc(PUBLIC_CONTROL_URL, "standard", "eth_gasPrice", 10000);
+  if (attempt.ok) {
+    const gwei = weiHexToGwei(attempt.result);
+    controlResultEl.className = "control-result ok";
+    controlResultEl.textContent =
+      "Control test passed: ethereum-rpc.publicnode.com answered in " +
+      fmt(attempt.ms) + (gwei ? " (gas price " + gwei + " gwei)" : "") +
+      ". The browser path works; failures above are provider-side " +
+      "(CORS, domain/IP restriction on the key, or the key itself).";
+    return true;
+  }
+  controlResultEl.className = "control-result bad";
+  controlResultEl.textContent =
+    "Control test failed: even the public endpoint " +
+    "(ethereum-rpc.publicnode.com) could not be reached from this page (" +
+    (attempt.error || "no response") + "). Fix this page/browser path " +
+    "before drawing conclusions about private endpoints.";
+  return false;
+}
+
+/* ---------- wiring ---------- */
+
+$("add-endpoint").addEventListener("click", () => addEndpointRow().focus());
+$("clear-endpoints").addEventListener("click", () => {
+  endpointList.innerHTML = "";
+  addEndpointRow();
+  addEndpointRow();
+});
+$("method").addEventListener("change", () => {
+  $("address-field").hidden = $("method").value !== "eth_getTransactionCount";
+});
+$("control").addEventListener("click", () => { if (!running) runControlTest(); });
+
+$("run").addEventListener("click", async () => {
+  if (running) return;
+  const { endpoints, errors } = readEndpoints();
+  if (errors.length) {
+    statusEl.textContent = "Fix the highlighted URL first.";
+    return;
+  }
+  if (!endpoints.length) {
+    statusEl.textContent = "Add at least one endpoint URL.";
+    return;
+  }
+  const method = $("method").value;
+  if (method === "eth_getTransactionCount") {
+    const address = $("address").value.trim();
+    if (address && !/^0x[0-9a-fA-F]{40}$/.test(address)) {
+      statusEl.textContent = "Nonce address must be 0x followed by 40 hex characters.";
+      return;
+    }
+  }
+  const settings = {
+    method,
+    trials: Number($("trials").value),
+    warmup: Number($("warmup").value),
+    timeoutMs: Number($("timeout").value),
+  };
+
+  running = true;
+  $("run").disabled = true;
+  statusEl.textContent = "Testing " + endpoints.length + " endpoint(s)…";
+  controlResultEl.hidden = true;
+  try {
+    const outcomes = await Promise.all(
+      endpoints.map((endpoint) => testEndpoint(endpoint, settings))
+    );
+    renderResults(outcomes, settings);
+    const okCount = outcomes.filter((o) => o.stats).length;
+    statusEl.textContent =
+      "Done. " + okCount + " of " + outcomes.length + " endpoints answered.";
+    if (okCount === 0) await runControlTest();
+  } finally {
+    running = false;
+    $("run").disabled = false;
+  }
+});
+
+addEndpointRow();
+addEndpointRow();
+addEndpointRow();
+
+</script>
+</body>
+</html>

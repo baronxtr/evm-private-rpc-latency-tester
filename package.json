@@ -1,0 +1,12 @@
+{
+  "author": "baronxtr",
+  "description": "Safe, private, browser-only EVM RPC latency tester. API keys never leave your browser except to the endpoint itself. Zero dependencies, no build step.",
+  "license": "MIT",
+  "name": "evm-private-rpc-latency-tester",
+  "private": true,
+  "scripts": {
+    "build:standalone": "node scripts/build-standalone.js",
+    "test": "node --test tests/*.test.js"
+  },
+  "version": "1.0.0"
+}
