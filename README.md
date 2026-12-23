@@ -14,6 +14,8 @@ Zero dependencies, no build step, no server. Open `index.html` from
 disk, or serve the folder with any static host (for example GitHub
 Pages).
 
+**Live demo:** https://baronxtr.github.io/evm-private-rpc-latency-tester/
+
 ## Screenshots
 
 ![EVM Private RPC Latency Tester home](docs/screenshots/home.png)
